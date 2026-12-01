@@ -17,9 +17,11 @@
 param(
     [Parameter(Mandatory = $true)] [ValidatePattern('^\d{4}-\d{2}$')] [string]$Month,
     [string]$PreviousJson,
-    [string]$Dir = $PSScriptRoot   # where ART_report_<Month>.html / time_data_<Month>.json are (a saved copy too)
+    [string]$Dir   # where ART_report_<Month>.html / time_data_<Month>.json are (a saved copy too); default: next to this script
 )
 $ErrorActionPreference = 'Stop'
+# not a param default: in Windows PowerShell 5.1 $PSScriptRoot is empty there (found 01.12.2026, first run without -Dir)
+if (-not $Dir) { $Dir = $PSScriptRoot }
 $inv = [System.Globalization.CultureInfo]::InvariantCulture
 $htmlPath = Join-Path $Dir "ART_report_$Month.html"
 $jsonPath = Join-Path $Dir "time_data_$Month.json"
