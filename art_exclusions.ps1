@@ -6,8 +6,15 @@
 #  - Maryna Riabokon: not ART (Roman, 03.11.2026).
 #  - Denys Drahanov: not an artist (Roman, 04.11.2026) - came in with the logger rule below: 3 h logged on
 #    an artist's task. Find-ArtOutsideLoggers flags the next such person on every run.
-#  - Members of Asana team "GameDev - ALL Team": developers, not ART (Roman, 03.11.2026). Read live on
-#    every run, so a developer added to the team later is excluded without editing this file.
+#  - Members of every developer team in $DEVELOPER_TEAMS - developers, not ART. Read live on every run,
+#    so a developer added to such a team later is excluded without editing this file:
+#      "GameDev - ALL Team" (Roman, 03.11.2026);
+#      "Fullstack Developers" (Roman, 01.12.2026). Serhii Razumenko, a front-end developer in no artist
+#      team, logged 4 h on his own [WP] tasks in CAS.socialmedia in November 2026; the logger rule then
+#      searched him outside the portfolio and pulled 141 h of platform / website tasks into the report.
+#      Excluded by his team, not by name: the next developer of that team is out too. On 01.12.2026 the
+#      team had 8 members, none of them in Art Team / Motion Design / GameDev, and only Razumenko had
+#      hours in the October-November data - the rule changed nothing else.
 #  - A person in BOTH GameDev and Art Team stays IN the report and is printed as a conflict:
 #    silently dropping an artist's hours is worse than keeping one developer's.
 #
@@ -15,6 +22,7 @@
 # assignee of a CPP request whose 8 h were logged by artist Katerina Grimailo - those 8 h are Katerina's.
 $ART_BASE_EXCLUDED = @('Roman Merezhko', 'Maryna Riabokon', 'Denys Drahanov')
 $GAMEDEV_TEAM_GID  = "1213487151738856"
+$DEVELOPER_TEAMS   = [ordered]@{ 'GameDev - ALL Team' = $GAMEDEV_TEAM_GID; 'Fullstack Developers' = '1213453988640629' }
 $ART_TEAM_GID      = "1213453988877387"
 # Asana team "Motion Design": its members are artists like Art Team (Roman, 05.11.2026, about Dmytro
 # Miroshnichenko). The team also holds non-artists (e.g. Zoriana Omelchuk), so membership alone never
@@ -27,6 +35,21 @@ function Resolve-ArtExcludedAssignees([string[]]$Base, [string[]]$Developers, [s
     $conflicts = @($Developers | Where-Object { $ArtTeam -contains $_ } | Sort-Object -Unique)
     $devs      = @($Developers | Where-Object { $ArtTeam -notcontains $_ } | Sort-Object -Unique)
     [pscustomobject]@{ Excluded = @(@($Base) + $devs | Sort-Object -Unique); Developers = $devs; Conflicts = $conflicts }
+}
+
+# Members of every developer team, merged. $Teams: team name -> gid ($DEVELOPER_TEAMS); $ReadTeam: gid ->
+# member names (Get-AsanaTeamMemberNames in the run, a fake in the test). Each team must answer with
+# members: 0 = the read went wrong (wrong gid / auth / API), and a report built without one team would
+# silently count its developers - the merged list alone would not show it.
+#   blocks: Fullstack Developers read as 0 while GameDev answers;  passes: both teams answer.
+function Get-ArtDeveloperNames($Teams, [scriptblock]$ReadTeam) {
+    $all = @()
+    foreach ($team in @($Teams.Keys)) {
+        $members = @(& $ReadTeam $Teams[$team])
+        if ($members.Count -eq 0) { throw "$team returned 0 members - refusing to build the report with developers included" }
+        $all += $members
+    }
+    @($all | Sort-Object -Unique)
 }
 
 function Get-AsanaTeamMemberNames([string]$TeamGid, [hashtable]$RequestHeaders) {

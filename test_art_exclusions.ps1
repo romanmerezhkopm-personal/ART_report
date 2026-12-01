@@ -137,12 +137,40 @@ Check "Motion Design member is not a WARNING candidate (Miroshnichenko)" (@(Find
 Check "Motion Design member with no portfolio time is not searched (Zoriana Omelchuk)" (-not $sp2.ContainsKey('g-zoriana'))
 Check "outside both teams, only others' tasks -> still not searched and still flagged (Drahanov)" (-not $sp2.ContainsKey('g-drahanov') -and (@(Find-ArtOutsideLoggers @($pt2['w2']) @($art + $md) $exNoDrahanov) | ForEach-Object { $_.Name }) -eq 'Denys Drahanov')
 
+# --- developer teams: every one excluded by team, never by name --------------------------------
+# Real November 2026 (time_data_2026-11.json): Serhii Razumenko, front-end developer (team Fullstack
+# Developers, in no artist team), logged 4 h on his own [WP] task in CAS.socialmedia; the logger rule then
+# searched him outside the portfolio and pulled 141 h of platform / website tasks (Roman, 01.12.2026:
+# "фронт энд девелопер, исключи его из отчета").
+$razWp  = '{"assignee":"Serhii Razumenko","external":false,"by_logger":{"Serhii Razumenko":240}}' | ConvertFrom-Json   # 1220514790926050
+$razExt = '{"assignee":"Serhii Razumenko","external":true,"by_logger":{"Serhii Razumenko":1320}}' | ConvertFrom-Json   # 1218162024289531
+$teamsFake = [ordered]@{ 'GameDev - ALL Team' = 'g-gamedev'; 'Fullstack Developers' = 'g-fullstack' }
+$readFake  = { param($g) @{ 'g-gamedev' = @('Ivan Symkanych', 'Yurii Polukhin'); 'g-fullstack' = @('Serhii Razumenko', 'Slava Ivakin') }[$g] }
+$devs = @(Get-ArtDeveloperNames $teamsFake $readFake)
+$exDev = (Resolve-ArtExcludedAssignees $ART_BASE_EXCLUDED $devs @('Katerina Grimailo')).Excluded
+# must EXCLUDE
+Check "both developer teams are read (GameDev + Fullstack Developers)" ((($devs -contains 'Ivan Symkanych') -and ($devs -contains 'Serhii Razumenko')))
+Check "Fullstack Developers member's own portfolio hours count for nobody (Razumenko, [WP] task 4 h)" ((Get-ArtPersonHours $razWp $exDev).Count -eq 0)
+Check "... and his hours outside the portfolio too (Razumenko, onboarding tour 22 h)" ((Get-ArtPersonHours $razExt $exDev).Count -eq 0)
+# the search reads in-memory tasks (hashtables), as the run builds them - the same record in that shape
+$razWpMem = @{ assignee = 'Serhii Razumenko'; by_logger = @{ 'Serhii Razumenko' = 240 } }
+Check "... and he is not searched outside the portfolio" (-not (Get-ArtExternalSearchPeople @{ 'w' = $razWpMem } @{ 'Serhii Razumenko' = 'g-raz' } @{} $exDev).ContainsKey('g-raz'))
+Check "(control) without the developer rule he WAS searched - the 141 h path" ((Get-ArtExternalSearchPeople @{ 'w' = $razWpMem } @{ 'Serhii Razumenko' = 'g-raz' } @{} $ART_BASE_EXCLUDED).ContainsKey('g-raz'))
+Check "an empty developer team throws, whichever it is (Fullstack Developers read 0)" (Throws { Get-ArtDeveloperNames $teamsFake { param($g) if ($g -eq 'g-fullstack') { @() } else { @('Ivan Symkanych') } } })
+Check "the rule lists Fullstack Developers (gid 1213453988640629)" ($DEVELOPER_TEAMS['Fullstack Developers'] -eq '1213453988640629')
+$wired = @(Select-String -Path "$PSScriptRoot\run_art_report.ps1" -Pattern 'Resolve-ArtExcludedAssignees .*Get-ArtDeveloperNames \$DEVELOPER_TEAMS')
+Check "run_art_report.ps1 excludes every team in `$DEVELOPER_TEAMS, not one hardcoded team" ($wired.Count -eq 1)
+# must PASS (stay in)
+Check "an artist's hours are untouched by the developer teams (Katerina 8 h)" ((Get-ArtPersonHours @{ assignee = 'Maryna Riabokon'; by_logger = @{ 'Katerina Grimailo' = 480 } } $exDev)['Katerina Grimailo'] -eq 8)
+Check "a developer who is also in Art Team stays in (conflict, not dropped)" ((Resolve-ArtExcludedAssignees $ART_BASE_EXCLUDED @('Serhii Razumenko') @('Serhii Razumenko')).Excluded -notcontains 'Serhii Razumenko')
+
 # --- live: the real teams ---------------------------------------------------
 if (-not $OfflineOnly) {
     $h = @{ Authorization = "Bearer " + (Get-Content "$PSScriptRoot\asana_pat.txt" -Raw).Trim() }
-    $dev = Get-AsanaTeamMemberNames $GAMEDEV_TEAM_GID $h
+    $dev = @(Get-ArtDeveloperNames $DEVELOPER_TEAMS { param($g) Get-AsanaTeamMemberNames $g $h })
     $r = Resolve-ArtExcludedAssignees $ART_BASE_EXCLUDED $dev (Get-AsanaTeamMemberNames $ART_TEAM_GID $h)
-    Check "live: GameDev - ALL Team read, $($dev.Count) members, $($r.Developers.Count) excluded" ($r.Developers.Count -gt 0)
+    Check "live: developer teams read ($($DEVELOPER_TEAMS.Keys -join ', ')), $($dev.Count) members, $($r.Developers.Count) excluded" ($r.Developers.Count -gt 0)
+    Check "live: Serhii Razumenko is excluded" ($r.Excluded -contains 'Serhii Razumenko')
     if ($r.Conflicts.Count) { Write-Host "      in both teams (kept in report): $($r.Conflicts -join ', ')" }
 }
 if ($fail) { Write-Host "`n$fail check(s) FAILED"; exit 1 } else { Write-Host "`nAll checks passed"; exit 0 }

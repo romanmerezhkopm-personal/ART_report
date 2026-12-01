@@ -63,7 +63,12 @@ $ART_DIRECTION = @{
     # found 08.10.2026 after the portfolio was restructured into nested portfolios (see
     # Get-PortfolioProjects): Motion Design: Backlog now lives under CAS.Marketing_ART. Own
     # dept-grid plate, same convention as every other single-project department.
+    # Out of the portfolio by the November 2026 run - on purpose (Roman 01.12.2026: management decided
+    # not to join it for now). Kept here so the project maps again if it comes back; 0 h is expected.
     "1213598068805302"="Motion Design"
+    # new in the portfolio root 23.11.2026 (owner Alisa Nadvorna). Not a plate of its own: shown inside
+    # ASO CPP (Roman 01.12.2026). Found by the missing-direction check below on the November run.
+    "1220794347218459"="ASO CPP"
 }
 
 # ART portfolio membership is fetched live (not hardcoded) so newly added/removed projects are
@@ -136,20 +141,20 @@ $TARGET_STATUSES  = @{
     "1213634616829012" = "In test"
 }
 
-# Excluded people: $ART_BASE_EXCLUDED + live members of "GameDev - ALL Team" (rule and reasons in
-# art_exclusions.ps1). Despite the name, $EXCLUDED_ASSIGNEES is matched against who LOGGED the time
+# Excluded people: $ART_BASE_EXCLUDED + live members of every developer team in $DEVELOPER_TEAMS
+# ("GameDev - ALL Team", "Fullstack Developers"; rule and reasons in art_exclusions.ps1). Despite the name, $EXCLUDED_ASSIGNEES is matched against who LOGGED the time
 # (Get-ArtPersonHours) everywhere hours are counted, previous months too; only 0 h status-based tasks
 # are still matched by their assignee.
 . "$BASE\art_exclusions.ps1"
 try {
-    $exclusion = Resolve-ArtExcludedAssignees $ART_BASE_EXCLUDED (Get-AsanaTeamMemberNames $GAMEDEV_TEAM_GID $headers) (Get-AsanaTeamMemberNames $ART_TEAM_GID $headers)
+    $exclusion = Resolve-ArtExcludedAssignees $ART_BASE_EXCLUDED (Get-ArtDeveloperNames $DEVELOPER_TEAMS { param($g) Get-AsanaTeamMemberNames $g $headers }) (Get-AsanaTeamMemberNames $ART_TEAM_GID $headers)
 } catch {
     Write-Host "  ERROR resolving excluded assignees: $_"
     throw   # never fall through to a report that silently includes developers
 }
 $EXCLUDED_ASSIGNEES = $exclusion.Excluded
-Write-Host "  Excluded: $($ART_BASE_EXCLUDED -join ', ') + $($exclusion.Developers.Count) members of GameDev - ALL Team"
-if ($exclusion.Conflicts.Count) { Write-Host "  WARNING: in both GameDev and Art Team, kept in the report: $($exclusion.Conflicts -join ', ')" }
+Write-Host "  Excluded: $($ART_BASE_EXCLUDED -join ', ') + $($exclusion.Developers.Count) members of $($DEVELOPER_TEAMS.Keys -join ' / ')"
+if ($exclusion.Conflicts.Count) { Write-Host "  WARNING: in both a developer team and Art Team, kept in the report: $($exclusion.Conflicts -join ', ')" }
 
 # ============================================================
 # STEP 1 - Collect tasks (+ all subtasks, any depth) from every ART-portfolio project
