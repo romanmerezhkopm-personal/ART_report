@@ -164,6 +164,51 @@ Check "run_art_report.ps1 excludes every team in `$DEVELOPER_TEAMS, not one hard
 Check "an artist's hours are untouched by the developer teams (Katerina 8 h)" ((Get-ArtPersonHours @{ assignee = 'Maryna Riabokon'; by_logger = @{ 'Katerina Grimailo' = 480 } } $exDev)['Katerina Grimailo'] -eq 8)
 Check "a developer who is also in Art Team stays in (conflict, not dropped)" ((Resolve-ArtExcludedAssignees $ART_BASE_EXCLUDED @('Serhii Razumenko') @('Serhii Razumenko')).Excluded -notcontains 'Serhii Razumenko')
 
+# --- Get-ArtDirectionCards: the top plates show only directions with hours (Roman, 01.12.2026) ----------
+# November 2026, run 01.12 15:32: hours per direction exactly as the run aggregates them ($byDirection -
+# only directions that have hours). TechART, HR Request, Motion Design had none, yet the grid walked the
+# fixed $deptOrder and drew "0% / 0 h" plates for them: 18 plates under a header saying 15 directions.
+$order = @('3D Art','2D Art / UI','Animations','VFX','TechART','CAS.product','CAS.ads','CAS.socialmedia','CAS.the_rest',
+           'ASO Screenshots','ASO Icons','ASO CPP','ASO In App Events','Banner ADS','Feature Graphics',
+           'Not Enough Loaded','HR Request','Motion Design')
+$nov = @{ 'Not Enough Loaded' = 1785.5; '2D Art / UI' = 539; 'ASO In App Events' = 394; 'Banner ADS' = 306; 'ASO Screenshots' = 219
+          'CAS.ads' = 167.5; 'CAS.socialmedia' = 132.5; 'CAS.the_rest' = 127; 'ASO Icons' = 112; 'Feature Graphics' = 98
+          '3D Art' = 89; 'CAS.product' = 56; 'VFX' = 48; 'Animations' = 40; 'ASO CPP' = 27 }
+$cards = @(Get-ArtDirectionCards $nov $order)
+$names = @($cards | ForEach-Object { $_.Name })
+# must BLOCK
+Check "no plate for a direction with 0 h in November (HR Request, Motion Design, TechART)" (-not ($names | Where-Object { 'HR Request', 'Motion Design', 'TechART' -contains $_ }))
+Check "a direction present with 0 h gets no plate either (HR Request = 0)" (-not (@(Get-ArtDirectionCards @{ 'HR Request' = 0.0; 'VFX' = 48 } $order) | Where-Object { $_.Name -eq 'HR Request' }))
+# must PASS
+Check "November: 15 plates = the header's 15 directions, in the fixed order" ($cards.Count -eq 15 -and $names[0] -eq '3D Art' -and $names[-1] -eq 'Not Enough Loaded')
+Check "the smallest real direction keeps its plate (ASO CPP 27 h, 0.7%)" (@($cards | Where-Object { $_.Name -eq 'ASO CPP' -and $_.Hours -eq 27 }).Count -eq 1)
+Check "the same plate shows when it has hours (Motion Design, October 2026: 2223 h)" (@(Get-ArtDirectionCards @{ 'Motion Design' = 2223; 'VFX' = 60 } $order | Where-Object { $_.Name -eq 'Motion Design' }).Count -eq 1)
+Check "a direction with hours missing from the order is still shown, last, and marked" ((@(Get-ArtDirectionCards @{ 'New Dir' = 5; 'VFX' = 48 } $order) | ForEach-Object { "$($_.Name):$($_.Listed)" }) -join ',' -eq 'VFX:True,New Dir:False')
+$grid = @(Select-String -Path "$PSScriptRoot\run_art_report.ps1" -Pattern 'foreach \(\$dir in \$deptOrder\)|\$dirCards\s*=\s*@\(Get-ArtDirectionCards \$byDirection \$deptOrder\)|\$totalD\s*=\s*\$dirCards\.Count')
+Check "run_art_report.ps1 draws plates and the header count from Get-ArtDirectionCards, not from `$deptOrder" ($grid.Count -eq 2 -and -not ($grid | Where-Object { $_.Line -match 'foreach \(\$dir in \$deptOrder\)' }))
+
+# --- Select-ArtProjectsWithHours: "CAS vs игровые проекты" rows only for projects with hours (Roman, 01.12.2026)
+# November 2026, run 01.12 16:56: every portfolio project as the section counted it (tasks with tracking,
+# minutes). The tables walked all 18 portfolio projects and printed "0 / 0% / 0" for three of them.
+$casLab = [ordered]@{ 'c-rest' = 'CAS.the_rest'; 'c-ads' = 'CAS.ads'; 'c-smm' = 'CAS.socialmedia'; 'c-prod' = 'CAS.product' }
+$bkLab  = [ordered]@{ 'b-pp' = 'Product page header & Search results'; 'b-ban' = 'Banner ADS'; 'b-2d' = '2D Art | UX/UI Design: Backlog'
+                      'b-3d' = '3D Art: Backlog'; 'b-anim' = 'Animations: Backlog'; 'b-vfx' = 'VFX: Backlog'; 'b-nel' = 'ART: Not Enought Loaded'
+                      'b-tech' = 'TechART'; 'b-hr' = 'HR Request'; 'b-icon' = 'ASO Icons'; 'b-scr' = 'ASO Screenshots'; 'b-cpp' = 'ASO Custom Product Pages (CPP)'
+                      'b-iae' = 'ASO In App Events (Promo)'; 'b-fg' = 'Feature Graphics - ASO Banner' }
+$st = @{}
+foreach ($r in @(('c-rest',12,127),('c-ads',21,167.5),('c-smm',12,132.5),('c-prod',6,56),('b-pp',0,0),('b-ban',44,306),('b-2d',55,539),
+                 ('b-3d',9,89),('b-anim',1,40),('b-vfx',1,48),('b-nel',16,1785.5),('b-tech',0,0),('b-hr',0,0),('b-icon',11,112),
+                 ('b-scr',22,219),('b-cpp',5,27),('b-iae',19,394),('b-fg',10,98))) { $st[$r[0]] = @{ total = $r[1]; hoursMin = $r[2] * 60 } }
+$bkRows  = @(Select-ArtProjectsWithHours $bkLab $st)
+$casRows = @(Select-ArtProjectsWithHours $casLab $st)
+# must BLOCK
+Check "no row for a project with 0 h in November (Product page header & Search results, TechART, HR Request)" (-not ($bkRows | Where-Object { 'b-pp', 'b-tech', 'b-hr' -contains $_ }))
+# must PASS
+Check "November: 11 of 14 game-project rows and all 4 CAS rows stay, in portfolio order" ($bkRows.Count -eq 11 -and $casRows.Count -eq 4 -and $bkRows[0] -eq 'b-ban' -and $casRows[0] -eq 'c-rest')
+Check "the smallest real rows stay (Animations 1 task / 40 h, ASO CPP 27 h)" ($bkRows -contains 'b-anim' -and $bkRows -contains 'b-cpp')
+$secText = (Get-Content "$PSScriptRoot\run_art_report.ps1" -Raw -Encoding UTF8) -split 'CAS vs GAME-PROJECT \(ART backlog\) SECTION', 2
+Check "run_art_report.ps1: the CAS vs game section draws rows from Select-ArtProjectsWithHours, never from all portfolio projects" ($secText.Count -eq 2 -and $secText[1] -notmatch 'foreach \(\$gid in \$(CAS|BACKLOG)_LABELS\.Keys\)' -and ([regex]::Matches($secText[1], 'Select-ArtProjectsWithHours \$(CAS|BACKLOG)_LABELS \$rawProjStats')).Count -eq 2)
+
 # --- live: the real teams ---------------------------------------------------
 if (-not $OfflineOnly) {
     $h = @{ Authorization = "Bearer " + (Get-Content "$PSScriptRoot\asana_pat.txt" -Raw).Trim() }

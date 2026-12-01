@@ -127,6 +127,39 @@ function Remove-UntrackedRows([hashtable]$Tasks, [scriptblock]$KeyOf) {
     [pscustomobject]@{ Rows = $rows; Projects = @($before.Keys | Where-Object { -not $after.ContainsKey($_) } | Sort-Object) }
 }
 
+# The top plates ("Разбивка по направлениям ART") = directions with hours in the period, nothing else
+# (Roman, 01.12.2026: "не публикуй плашку ... если в проекте 0 часов", e.g. HR Request 0%, Motion Design 0%).
+# The grid used to walk the fixed $deptOrder, so every listed direction got a plate, 0 h included -
+# November 2026: 18 plates (TechART, HR Request, Motion Design at "0% / 0 h") under a header saying 15
+# directions. The header's "Направлений ART" is the count of these plates - one definition for both.
+#   blocks: HR Request / Motion Design / TechART with 0 h (absent from $ByDirection or present as 0);
+#   passes: any direction with hours, however small (ASO CPP 27 h = 0.7% in November 2026).
+# $ByDirection: direction -> hours (the run's $byDirection); $Order: $deptOrder. Returns @{ Name; Hours;
+# Listed } in $Order; a direction with hours that $Order lacks still gets a plate, last, Listed = $false -
+# the run prints a WARNING for it (its hours would otherwise vanish from the grid but stay in the header).
+function Get-ArtDirectionCards([hashtable]$ByDirection, [string[]]$Order) {
+    $res = @()
+    foreach ($d in $Order) {
+        if ($ByDirection.ContainsKey($d) -and [double]$ByDirection[$d] -gt 0) { $res += [pscustomobject]@{ Name = $d; Hours = [double]$ByDirection[$d]; Listed = $true } }
+    }
+    foreach ($d in @($ByDirection.Keys | Where-Object { $Order -notcontains $_ } | Sort-Object { -[double]$ByDirection[$_] })) {
+        if ([double]$ByDirection[$d] -gt 0) { $res += [pscustomobject]@{ Name = [string]$d; Hours = [double]$ByDirection[$d]; Listed = $false } }
+    }
+    $res
+}
+
+# The same rule for the "CAS vs игровые проекты" section: a project gets a row (and a task list) only with
+# hours in the period (Roman, 01.12.2026: "убери нулевые строки и в CAS vs игровые"). The tables walked every
+# portfolio project - November 2026: "0 / 0% / 0" rows for Product page header & Search results, TechART,
+# HR Request. Totals and % are unchanged: a 0 h project adds nothing to them.
+#   blocks: a project with hoursMin = 0 (no task with non-excluded time in the period);
+#   passes: any project with hours (Animations: Backlog - 1 task / 40 h, ASO CPP - 27 h in November 2026).
+# $Labels: gid -> name, ordered ($CAS_LABELS / $BACKLOG_LABELS); $Stats: gid -> @{ hoursMin } ($rawProjStats).
+# Returns the gids to show, in $Labels order.
+function Select-ArtProjectsWithHours($Labels, [hashtable]$Stats) {
+    @(@($Labels.Keys) | Where-Object { $Stats.ContainsKey($_) -and [double]$Stats[$_].hoursMin -gt 0 })
+}
+
 # Counted people outside the artist teams whose hours are ALL on other people's tasks (or unassigned ones) -
 # how a non-artist (PO, manager) gets into the report under the logger rule. $ArtTeam = names of known
 # artists: Art Team + Motion Design team (05.11.2026 - a Motion Design artist logging on a colleague's task,

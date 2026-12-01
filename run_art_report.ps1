@@ -700,7 +700,6 @@ foreach ($g in $tasks2.Keys) {
 $empTotalH = 0.0
 foreach ($v in $byAssignee.Values) { $empTotalH += $v.hours }
 $totalP    = $byProject.Count
-$totalD    = $byDirection.Count
 $totalHInt = [math]::Round($totalH)
 
 $sortedProj      = $byProject.GetEnumerator()  | Sort-Object { $_.Value.hours } -Descending
@@ -712,6 +711,12 @@ $deptOrder = @('3D Art','2D Art / UI','Animations','VFX','TechART',
                'CAS.product','CAS.ads','CAS.socialmedia','CAS.the_rest',
                'ASO Screenshots','ASO Icons','ASO CPP','ASO In App Events','Banner ADS','Feature Graphics',
                'Not Enough Loaded','HR Request','Motion Design')
+# Plates = directions with hours only, 0 h ones get none (art_exclusions.ps1); the header counts the same plates.
+$dirCards = @(Get-ArtDirectionCards $byDirection $deptOrder)
+$totalD   = $dirCards.Count
+foreach ($c in @($dirCards | Where-Object { -not $_.Listed })) {
+    Write-Host "  !!! WARNING: direction '$($c.Name)' ($([math]::Round($c.Hours,1)) h) is not in `$deptOrder - its plate goes last; add it to `$deptOrder"
+}
 $barColors = @('#667eea','#764ba2','#f093fb','#4facfe','#f5576c','#fd746c','#43e97b',
                '#fa709a','#30cfd0','#a8edea','#feb692','#96fbc4','#5ee7df','#b490ca','#fda085')
 
@@ -838,11 +843,12 @@ $L = [System.Collections.Generic.List[string]]::new()
 [void]$L.Add('<div class="card">')
 [void]$L.Add('  <div class="section-title" id="directions"><a href="#directions">&#1056;&#1072;&#1079;&#1073;&#1080;&#1074;&#1082;&#1072; &#1087;&#1086; &#1085;&#1072;&#1087;&#1088;&#1072;&#1074;&#1083;&#1077;&#1085;&#1080;&#1103;&#1084; ART</a></div>')
 [void]$L.Add('  <div class="dept-grid">')
-foreach ($dir in $deptOrder) {
-    $dh   = if ($byDirection.ContainsKey($dir)) { $byDirection[$dir] } else { 0.0 }
+foreach ($card in $dirCards) {
+    $dh   = $card.Hours
     $dpct = [math]::Round($dh / $totalH * 100, 1)
     $dhd  = Fmt $dh
-    [void]$L.Add('    <div class="dept-card"><div class="dept-name">' + (Esc $dir) + '</div><div class="dept-pct-big">' + $dpct + '%</div><div class="dept-hours-small">' + $dhd + ' &#1095; &#1086;&#1090; &#1086;&#1073;&#1097;&#1077;&#1075;&#1086;</div></div>')
+    $dnm  = if ($card.Name) { Esc $card.Name } else { '&#8212;' }
+    [void]$L.Add('    <div class="dept-card"><div class="dept-name">' + $dnm + '</div><div class="dept-pct-big">' + $dpct + '%</div><div class="dept-hours-small">' + $dhd + ' &#1095; &#1086;&#1090; &#1086;&#1073;&#1097;&#1077;&#1075;&#1086;</div></div>')
 }
 [void]$L.Add('  </div>')
 [void]$L.Add('</div>')
@@ -1212,6 +1218,9 @@ if ($trendPoints.Count -ge 2) {
 # CAS vs GAME-PROJECT (ART backlog) SECTION
 # ============================================================
 if ($rawProjStats -and $rawProjStats.Count -gt 0) {
+    # rows only for projects with hours in the period, 0 h ones get none (art_exclusions.ps1)
+    $casRows     = @(Select-ArtProjectsWithHours $CAS_LABELS $rawProjStats)
+    $backlogRows = @(Select-ArtProjectsWithHours $BACKLOG_LABELS $rawProjStats)
     $grandTotal  = $casTotalCount + $backlogTotalCount
     $grandHours  = $casHoursTotal + $backlogHoursTotal
     $casTotalPct = if ($grandTotal -gt 0) { [math]::Round($casTotalCount / $grandTotal * 100, 1) } else { 0 }
@@ -1232,7 +1241,7 @@ if ($rawProjStats -and $rawProjStats.Count -gt 0) {
 
     [void]$L.Add('    <div class="subsection-title" style="font-size:13px;font-weight:700;margin:20px 0 10px;color:#4a5568;text-transform:uppercase;letter-spacing:.4px;">&#1055;&#1086; CAS-&#1087;&#1088;&#1086;&#1077;&#1082;&#1090;&#1072;&#1084;</div>')
     [void]$L.Add('    <table class="summary-table"><tr><th>&#1055;&#1088;&#1086;&#1077;&#1082;&#1090;</th><th>&#1047;&#1072;&#1076;&#1072;&#1095; &#1089; &#1090;&#1088;&#1077;&#1082;&#1080;&#1085;&#1075;&#1086;&#1084;</th><th>%</th><th>&#1063;&#1072;&#1089;&#1086;&#1074;</th></tr>')
-    foreach ($gid in $CAS_LABELS.Keys) {
+    foreach ($gid in $casRows) {
         $rs  = $rawProjStats[$gid]; $hrs = $rs.hoursMin / 60.0
         $pct = if ($casTotalCount -gt 0) { [math]::Round($rs.total / $casTotalCount * 100, 1) } else { 0 }
         [void]$L.Add('      <tr><td>' + $rs.name + '</td><td>' + $rs.total + '</td><td>' + $pct + '%</td><td>' + (Fmt $hrs) + '</td></tr>')
@@ -1241,7 +1250,7 @@ if ($rawProjStats -and $rawProjStats.Count -gt 0) {
     [void]$L.Add('    </table>')
 
     [void]$L.Add('    <div style="color:#a0aec0;font-size:12px;margin:14px 0 10px;">&#1050;&#1083;&#1080;&#1082; &#1087;&#1086; &#1087;&#1088;&#1086;&#1077;&#1082;&#1090;&#1091; &#8212; &#1089;&#1087;&#1080;&#1089;&#1086;&#1082; &#1079;&#1072;&#1076;&#1072;&#1095; &#1080; &#1087;&#1086;&#1076;&#1079;&#1072;&#1076;&#1072;&#1095; (&#8618;) &#1089; &#1079;&#1072;&#1083;&#1086;&#1075;&#1080;&#1088;&#1086;&#1074;&#1072;&#1085;&#1085;&#1099;&#1084; &#1074;&#1088;&#1077;&#1084;&#1077;&#1085;&#1077;&#1084; &#1074; &#1087;&#1077;&#1088;&#1080;&#1086;&#1076;&#1077;.</div>')
-    foreach ($gid in $CAS_LABELS.Keys) {
+    foreach ($gid in $casRows) {
         $rs = $rawProjStats[$gid]
         [void]$L.Add('    <details><summary>' + $rs.name + '&nbsp;&nbsp;<span style="color:#718096;font-weight:400">' + $rs.total + ' &#1079;&#1072;&#1076;&#1072;&#1095; &mdash; ' + (Fmt ($rs.hoursMin/60.0)) + ' &#1095;</span></summary>')
         [void]$L.Add('      <div class="detail-content"><table class="detail-table">')
@@ -1252,16 +1261,13 @@ if ($rawProjStats -and $rawProjStats.Count -gt 0) {
             $tLogger = if ($tk.logger) { (Esc $tk.logger) } else { '<span style="color:#a0aec0;">&mdash;</span>' }
             [void]$L.Add('        <tr><td><a class="task-link" href="' + $tUrl + '" target="_blank">' + $tName + '</a></td><td>' + $tLogger + '</td><td class="hours">' + (Fmt $tk.hours) + '</td></tr>')
         }
-        if ($rs.tasks.Count -eq 0) {
-            [void]$L.Add('        <tr><td colspan="3" style="color:#a0aec0;">&#1053;&#1077;&#1090; &#1079;&#1072;&#1076;&#1072;&#1095; &#1089; &#1090;&#1088;&#1077;&#1082;&#1080;&#1085;&#1075;&#1086;&#1084; &#1074; &#1087;&#1077;&#1088;&#1080;&#1086;&#1076;&#1077;.</td></tr>')
-        }
         [void]$L.Add('      </table></div>')
         [void]$L.Add('    </details>')
     }
 
     [void]$L.Add('    <div class="subsection-title" style="font-size:13px;font-weight:700;margin:20px 0 10px;color:#4a5568;text-transform:uppercase;letter-spacing:.4px;">&#1055;&#1086; &#1080;&#1075;&#1088;&#1086;&#1074;&#1099;&#1084; (backlog) &#1087;&#1088;&#1086;&#1077;&#1082;&#1090;&#1072;&#1084; ART</div>')
     [void]$L.Add('    <table class="summary-table"><tr><th>&#1055;&#1088;&#1086;&#1077;&#1082;&#1090;</th><th>&#1047;&#1072;&#1076;&#1072;&#1095; &#1089; &#1090;&#1088;&#1077;&#1082;&#1080;&#1085;&#1075;&#1086;&#1084;</th><th>%</th><th>&#1063;&#1072;&#1089;&#1086;&#1074;</th></tr>')
-    foreach ($gid in $BACKLOG_LABELS.Keys) {
+    foreach ($gid in $backlogRows) {
         $rs  = $rawProjStats[$gid]; $hrs = $rs.hoursMin / 60.0
         $pct = if ($backlogTotalCount -gt 0) { [math]::Round($rs.total / $backlogTotalCount * 100, 1) } else { 0 }
         [void]$L.Add('      <tr><td>' + $rs.name + '</td><td>' + $rs.total + '</td><td>' + $pct + '%</td><td>' + (Fmt $hrs) + '</td></tr>')
