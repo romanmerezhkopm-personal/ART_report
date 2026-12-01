@@ -18,7 +18,7 @@
 | `art_tasks_week.py` | Скилл `/art_tasks_week_report` (с 18.10.2026): арт-задачи (префикс 2D/3D/VFX/ANIM), созданные за период в портфеле (по умолчанию Active Portfolio Games), сгруппированные по проектам → PDF со ссылками. `--from`/`--to` обязательны. Отдельный от часового отчёта инструмент: ищет по дате создания задачи, а не по `time_tracking_entries` |
 | `test_art_tasks_week.py` | Оффлайн-тест правила префикса и границ периода на реальных названиях |
 | `test_asana_http.ps1` | Тест общего движка повторов `D:\project\guardrails\asana_http.ps1` (сеть пропала → прогон падает, а не пишет неполный отчёт) |
-| `art_exclusions.ps1` | Чьи часы (автор записи времени) и кого отчёт не считает: Roman Merezhko, Maryna Riabokon, Denys Drahanov + живой состав «GameDev - ALL Team» (с 03.11.2026); кандидаты в исключения — `Find-ArtOutsideLoggers`; строки с 0 ч за период — `Remove-UntrackedRows`. Подключается из `run_art_report.ps1` |
+| `art_exclusions.ps1` | Чьи часы (автор записи времени) и кого отчёт не считает: Roman Merezhko, Maryna Riabokon, Denys Drahanov, 14 человек Motion Design по имени + живой состав команд `$EXCLUDED_TEAMS` (GameDev - ALL Team с 03.11.2026, Fullstack Developers и Motion Design с 01.12.2026); кандидаты в исключения — `Find-ArtOutsideLoggers`; строки с 0 ч за период — `Remove-UntrackedRows`. Подключается из `run_art_report.ps1` |
 | `test_art_exclusions.ps1` | Тест правил: исключения + часы на автора записи (реальные задачи октября) + живое чтение команд |
 | `art_tasks_week*.pdf` / `.json` | Результаты `art_tasks_week.py` (`art_tasks_week.pdf` — первый прогон, 12–16.10.2026) |
 | `CONTEXT.md` | Этот файл |
@@ -152,6 +152,29 @@ Motion Design в отчёт не попадают; gid в `$ART_DIRECTION` ос�
 портфеля «Product page header & Search results» (`1220794347218459`, создан 23.11 Alisa Nadvorna) — в
 направлении ASO CPP (Роман 01.12.2026); нашёлся проверкой `missing from $ART_DIRECTION`.
 
+**С 01.12.2026 Motion Design исключена целиком** (Роман: «Исключи всех сотрудников Motion Design из
+отчета … и больше не включай их в отчет без моего прямого указания»). Вернуть кого-либо — **только по
+прямому слову Романа**. Два слоя, чтобы ни смена команды, ни новый участник не вернули никого молча:
+- `$EXCLUDED_TEAMS` = `$DEVELOPER_TEAMS` + команда **Motion Design** (`1213529841611676`); читается через
+  `Get-ArtExcludedTeamMembers` (бывш. `Get-ArtDeveloperNames`), пустая любая → throw;
+- 14 человек, названных Романом, — в `$ART_BASE_EXCLUDED` по имени (остаются исключёнными и после ухода
+  из команды). Serhii Horbunov уже не в команде — держит только имя. Имена — как в Asana: «Vitalii  Timokhin»
+  с **двумя пробелами** (с одним пробелом исключение молча промахнулось бы мимо его записей).
+
+Сверено живьём 01.12.2026: 12 из 14 в команде (Horbunov ушёл, Timokhin — с двумя пробелами); ещё 8
+участников команды не в списке (Zoriana Omelchuk, Alona Spys, Anna Kolomina, Hanna Novatska, Ivan Sliusar,
+Natalia Scherbak, Oleksandr Smyslovskyi, Oleksii Blyzniuk) — ни у кого из них нет часов ни в одном
+`time_data_*.json`, так что правило по команде не задело никого сверх списка. Часы 14 человек — только
+октябрь 2026: 2172 ч в портфеле + 280 ч вне (отпуска). В ноябре 0 (проект вне портфеля) → в отчёте за ноябрь
+меняется октябрь в «Сравнении» и «Динамике»; `ART_report_2026-10.html` — только после его пересборки.
+Охрана — `test_art_exclusions.ps1`, блок «Motion Design: excluded» (реальные октябрьские записи всех 14, в
+т.ч. при пустой команде; список Романа против `$ART_BASE_EXCLUDED` без учёта пробелов; живая проверка).
+Решение 05.11 «Motion Design = художники» (абзац ниже) отменено; код художников (`$ArtistTeamNames`)
+оставлен — исключение сильнее, он нужен, только если команду вернут.
+Грабли того же дня: первый прогон с исключением (18:14) упал на 32-й минуте — «Motion Design team returned
+0 members»: проверка «0 участников = сбой чтения» в Step 2.5 стояла после фильтра исключённых, а исключены
+теперь все 21. Чтение судится по ответу Asana до фильтра — `Select-ArtTeamNamesNotExcluded` + тест.
+
 **Кандидаты в исключения** — `Find-ArtOutsideLoggers` (`art_exclusions.ps1`), WARNING в выводе после
 сохранения JSON: человек вне Art Team, у которого все засчитанные часы на чужих задачах или задачах без
 исполнителя. Так пришёл Drahanov: 3 ч на задаче Oleksandr Smyslovskyi в Motion Design, своих задач нет.
@@ -164,7 +187,7 @@ Motion Design в отчёт не попадают; gid в `$ART_DIRECTION` ос�
 (Dmytro Miroshnichenko, 24 ч на задаче Polina Dimitrova). Результат `Find-ArtOutsideLoggers` в скрипте
 обязательно в `@(...)` — это проверяет `test_art_exclusions.ps1` (статическая проверка строки вызова).
 
-**Команда Motion Design = художники** (с 05.11.2026, `$MOTION_TEAM_GID` = `1213529841611676`, читается
+**(История, отменено 01.12.2026 — см. выше.) Команда Motion Design = художники** (с 05.11.2026, `$MOTION_TEAM_GID` = `1213529841611676`, читается
 живьём в Step 2.5, 0 участников → throw). Роман о Dmytro Miroshnichenko: «состоит в Asana-команде Motion
 Design» — 24 ч только на задаче Polina Dimitrova давали ложный WARNING, его отпуск 88 ч не искался.
 Участники команды ищутся вне портфеля, если логировали в портфеле на любой задаче, и не входят в WARNING

@@ -10,6 +10,12 @@
 #    blocks: run 01.12.2026 15:32 - 18 plates (TechART, HR Request, Motion Design at 0 h) under a header of 15;
 #            run 01.12.2026 16:56 - plates fine, 3 zero rows in CAS vs game (Product page header, TechART, HR Request).
 #    passes: run 01.12.2026 17:24 - 15 plates = 15 in the header, no zero plate, no zero row.
+#    - none of the 14 Motion Design people Roman excluded appears anywhere in the report (Roman 01.12.2026:
+#      "Исключи всех сотрудников Motion Design ... и больше не включай их в отчет без моего прямого
+#      указания"). Own copy of his list on purpose - it must not follow an edit of art_exclusions.ps1.
+#      Re-including someone needs his direct word: then remove the name here, in the test and in the rule.
+#      blocks: run 01.12.2026 17:59 - all 14 in "Сравнение" (October) and the employee sparklines;
+#      passes: run 01.12.2026 18:48 - none of them anywhere. Whitespace-tolerant ("Vitalii  Timokhin").
 # 2) -PreviousJson: hours per logger (portfolio / external) and per task, old -> new, from by_logger. Raw
 #    minutes - excluded people included - so a difference is a fact about Asana records, not about the rules.
 #    Every hour of difference should be explained by a logger before the new report is trusted (01.12.2026:
@@ -42,6 +48,10 @@ if ($at -ge 0) {
     $zeroRows = @([regex]::Matches($h.Substring($at), '<tr><td>([^<]+)</td><td>0</td><td>0%</td><td>0</td></tr>') | ForEach-Object { $_.Groups[1].Value })
     Check "no 0 h row in CAS vs game$(if ($zeroRows) { ': ' + ($zeroRows -join ', ') })" ($zeroRows.Count -eq 0)
 } else { Write-Host "SKIP  CAS vs game section not in the report" }
+$NEVER_IN_REPORT = @('Denys Chornei', 'Dmytro Zasulskyi', 'Stas Batov', 'Polina Dimitrova', 'Ilnaz Khadiev', 'Serhii Horbunov', 'Vitalii Trenbach',
+                     'Dmytro Miroshnichenko', 'Anton Tuz', 'Vitalii Timokhin', 'Arthur Dziamko', 'Anton Matsenko', 'Illia Natalukha', 'Oksana Tsvyntarna')
+$present = @($NEVER_IN_REPORT | Where-Object { $h -match ((($_ -split '\s+') | ForEach-Object { [regex]::Escape($_) }) -join '\s+') })
+Check "no Motion Design person Roman excluded (14) appears in the report$(if ($present) { ': ' + ($present -join ', ') })" ($present.Count -eq 0)
 
 # --- 2. what changed in the data since the previous run --------------------------------------------------
 if ($PreviousJson) {

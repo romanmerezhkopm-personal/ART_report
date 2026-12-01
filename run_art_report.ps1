@@ -141,20 +141,20 @@ $TARGET_STATUSES  = @{
     "1213634616829012" = "In test"
 }
 
-# Excluded people: $ART_BASE_EXCLUDED + live members of every developer team in $DEVELOPER_TEAMS
-# ("GameDev - ALL Team", "Fullstack Developers"; rule and reasons in art_exclusions.ps1). Despite the name, $EXCLUDED_ASSIGNEES is matched against who LOGGED the time
+# Excluded people: $ART_BASE_EXCLUDED + live members of every team in $EXCLUDED_TEAMS
+# ("GameDev - ALL Team", "Fullstack Developers", "Motion Design"; rule and reasons in art_exclusions.ps1). Despite the name, $EXCLUDED_ASSIGNEES is matched against who LOGGED the time
 # (Get-ArtPersonHours) everywhere hours are counted, previous months too; only 0 h status-based tasks
 # are still matched by their assignee.
 . "$BASE\art_exclusions.ps1"
 try {
-    $exclusion = Resolve-ArtExcludedAssignees $ART_BASE_EXCLUDED (Get-ArtDeveloperNames $DEVELOPER_TEAMS { param($g) Get-AsanaTeamMemberNames $g $headers }) (Get-AsanaTeamMemberNames $ART_TEAM_GID $headers)
+    $exclusion = Resolve-ArtExcludedAssignees $ART_BASE_EXCLUDED (Get-ArtExcludedTeamMembers $EXCLUDED_TEAMS { param($g) Get-AsanaTeamMemberNames $g $headers }) (Get-AsanaTeamMemberNames $ART_TEAM_GID $headers)
 } catch {
     Write-Host "  ERROR resolving excluded assignees: $_"
     throw   # never fall through to a report that silently includes developers
 }
 $EXCLUDED_ASSIGNEES = $exclusion.Excluded
-Write-Host "  Excluded: $($ART_BASE_EXCLUDED -join ', ') + $($exclusion.Developers.Count) members of $($DEVELOPER_TEAMS.Keys -join ' / ')"
-if ($exclusion.Conflicts.Count) { Write-Host "  WARNING: in both a developer team and Art Team, kept in the report: $($exclusion.Conflicts -join ', ')" }
+Write-Host "  Excluded: $($ART_BASE_EXCLUDED.Count) by name ($($ART_BASE_EXCLUDED -join ', ')) + $($exclusion.Members.Count) members of $($EXCLUDED_TEAMS.Keys -join ' / ')"
+if ($exclusion.Conflicts.Count) { Write-Host "  WARNING: in both an excluded team and Art Team, kept in the report: $($exclusion.Conflicts -join ', ')" }
 
 # ============================================================
 # STEP 1 - Collect tasks (+ all subtasks, any depth) from every ART-portfolio project
@@ -294,11 +294,11 @@ foreach ($exGid in @($teamMembers.Keys)) {
 }
 Write-Host "  Team members: $($teamMembers.Count)"
 $artTeamNames = @($teamMembers.Values)
-# Motion Design team = artists too (art_exclusions.ps1, $MOTION_TEAM_GID); 0 members = a failed read
-$motionNames = @((Invoke-AsanaGet "$apiBase/teams/$MOTION_TEAM_GID/users?opt_fields=name&limit=100").data | ForEach-Object { [string]$_.name } |
-                 Where-Object { $EXCLUDED_ASSIGNEES -notcontains $_ })
-if ($motionNames.Count -eq 0) { throw "Motion Design team returned 0 members - refusing to build the report" }
-Write-Host "  Motion Design team: $($motionNames.Count)"
+# Motion Design team: excluded since 01.12.2026 (art_exclusions.ps1); members not excluded (none today) are
+# treated as artists. 0 returned = a failed read; 0 left after excluding = expected (Select-ArtTeamNamesNotExcluded).
+$motionRaw   = @((Invoke-AsanaGet "$apiBase/teams/$MOTION_TEAM_GID/users?opt_fields=name&limit=100").data | ForEach-Object { [string]$_.name })
+$motionNames = @(Select-ArtTeamNamesNotExcluded $motionRaw $EXCLUDED_ASSIGNEES 'Motion Design')
+Write-Host "  Motion Design team: $($motionRaw.Count) ($($motionNames.Count) not excluded)"
 $knownArtistNames = @(@($artTeamNames) + $motionNames | Sort-Object -Unique)   # for Find-ArtOutsideLoggers
 
 # Searched outside the portfolio: Art Team + portfolio loggers on their own tasks + Motion Design members

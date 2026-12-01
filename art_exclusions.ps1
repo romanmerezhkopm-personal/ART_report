@@ -15,41 +15,71 @@
 #      Excluded by his team, not by name: the next developer of that team is out too. On 01.12.2026 the
 #      team had 8 members, none of them in Art Team / Motion Design / GameDev, and only Razumenko had
 #      hours in the October-November data - the rule changed nothing else.
-#  - A person in BOTH GameDev and Art Team stays IN the report and is printed as a conflict:
-#    silently dropping an artist's hours is worse than keeping one developer's.
+#  - Motion Design (Roman, 01.12.2026): "Исключи всех сотрудников Motion Design из отчета ... и больше не
+#    включай их в отчет без моего прямого указания". Twice over, so neither a team change nor a new member
+#    lets anyone back in:
+#      * the Asana team "Motion Design" is in $EXCLUDED_TEAMS - every member, present and future, is out;
+#      * the 14 people Roman named are in $ART_BASE_EXCLUDED by name - they stay out even after leaving
+#        the team (Serhii Horbunov already has: he is in no team, only his name excludes him). Names are
+#        written exactly as Asana has them: "Vitalii  Timokhin" has TWO spaces, a single-space name would
+#        silently miss his records.
+#    Re-including any of them needs Roman's direct word; test_art_exclusions.ps1 fails until then.
+#    This reverses 05.11.2026 ("Motion Design = artists", see below): the project Motion Design: Backlog
+#    left the ART portfolio in November 2026 (management decision), and only October 2026 had their hours -
+#    2172 h in the portfolio + 280 h outside it, all 14 named people; the other 8 team members had none.
+#  - A person in BOTH an excluded team and Art Team stays IN the report and is printed as a conflict:
+#    silently dropping an artist's hours is worse than keeping one developer's. A named person is out anyway.
 #
 # Hours belong to whoever LOGGED them, not to the task's assignee (Roman, 03.11.2026): Maryna was the
 # assignee of a CPP request whose 8 h were logged by artist Katerina Grimailo - those 8 h are Katerina's.
-$ART_BASE_EXCLUDED = @('Roman Merezhko', 'Maryna Riabokon', 'Denys Drahanov')
+$ART_BASE_EXCLUDED = @('Roman Merezhko', 'Maryna Riabokon', 'Denys Drahanov',
+    # Motion Design, named by Roman 01.12.2026 - spelled as in Asana
+    'Denys Chornei', 'Dmytro Zasulskyi', 'Stas Batov', 'Polina Dimitrova', 'Ilnaz Khadiev', 'Serhii Horbunov',
+    'Vitalii Trenbach', 'Dmytro Miroshnichenko', 'Anton Tuz', 'Vitalii  Timokhin', 'Arthur Dziamko', 'Anton Matsenko',
+    'Illia Natalukha', 'Oksana Tsvyntarna')
 $GAMEDEV_TEAM_GID  = "1213487151738856"
 $DEVELOPER_TEAMS   = [ordered]@{ 'GameDev - ALL Team' = $GAMEDEV_TEAM_GID; 'Fullstack Developers' = '1213453988640629' }
 $ART_TEAM_GID      = "1213453988877387"
-# Asana team "Motion Design": its members are artists like Art Team (Roman, 05.11.2026, about Dmytro
-# Miroshnichenko). The team also holds non-artists (e.g. Zoriana Omelchuk), so membership alone never
-# pulls anyone into the report - only together with own time logged in the portfolio (see below).
+# Asana team "Motion Design". 05.11.2026-01.12.2026 its members counted as artists like Art Team (Roman,
+# about Dmytro Miroshnichenko); since 01.12.2026 the whole team is excluded (above). The artist handling
+# below ($ArtistTeamNames) is kept: it only matters if Roman ever brings the team back.
 $MOTION_TEAM_GID   = "1213529841611676"
+# Every team whose members the report does not count: developer teams + Motion Design.
+$EXCLUDED_TEAMS    = [ordered]@{}
+foreach ($k in $DEVELOPER_TEAMS.Keys) { $EXCLUDED_TEAMS[$k] = $DEVELOPER_TEAMS[$k] }
+$EXCLUDED_TEAMS['Motion Design'] = $MOTION_TEAM_GID
 
-function Resolve-ArtExcludedAssignees([string[]]$Base, [string[]]$Developers, [string[]]$ArtTeam) {
-    # 0 developers = the team read went wrong (wrong gid / auth / API), not "no developers today".
-    if (-not $Developers -or $Developers.Count -eq 0) { throw "GameDev - ALL Team returned 0 members - refusing to build the report with developers included" }
-    $conflicts = @($Developers | Where-Object { $ArtTeam -contains $_ } | Sort-Object -Unique)
-    $devs      = @($Developers | Where-Object { $ArtTeam -notcontains $_ } | Sort-Object -Unique)
-    [pscustomobject]@{ Excluded = @(@($Base) + $devs | Sort-Object -Unique); Developers = $devs; Conflicts = $conflicts }
+function Resolve-ArtExcludedAssignees([string[]]$Base, [string[]]$Members, [string[]]$ArtTeam) {
+    # 0 members = the team read went wrong (wrong gid / auth / API), not "nobody to exclude today".
+    if (-not $Members -or $Members.Count -eq 0) { throw "excluded teams returned 0 members - refusing to build the report with them included" }
+    $conflicts = @($Members | Where-Object { $ArtTeam -contains $_ -and $Base -notcontains $_ } | Sort-Object -Unique)
+    $out       = @($Members | Where-Object { $ArtTeam -notcontains $_ } | Sort-Object -Unique)
+    [pscustomobject]@{ Excluded = @(@($Base) + $out | Sort-Object -Unique); Members = $out; Conflicts = $conflicts }
 }
 
-# Members of every developer team, merged. $Teams: team name -> gid ($DEVELOPER_TEAMS); $ReadTeam: gid ->
+# Members of every excluded team, merged. $Teams: team name -> gid ($EXCLUDED_TEAMS); $ReadTeam: gid ->
 # member names (Get-AsanaTeamMemberNames in the run, a fake in the test). Each team must answer with
 # members: 0 = the read went wrong (wrong gid / auth / API), and a report built without one team would
-# silently count its developers - the merged list alone would not show it.
-#   blocks: Fullstack Developers read as 0 while GameDev answers;  passes: both teams answer.
-function Get-ArtDeveloperNames($Teams, [scriptblock]$ReadTeam) {
+# silently count its people - the merged list alone would not show it.
+#   blocks: Fullstack Developers read as 0 while GameDev answers;  passes: every team answers.
+function Get-ArtExcludedTeamMembers($Teams, [scriptblock]$ReadTeam) {
     $all = @()
     foreach ($team in @($Teams.Keys)) {
         $members = @(& $ReadTeam $Teams[$team])
-        if ($members.Count -eq 0) { throw "$team returned 0 members - refusing to build the report with developers included" }
+        if ($members.Count -eq 0) { throw "$team returned 0 members - refusing to build the report with its members included" }
         $all += $members
     }
     @($all | Sort-Object -Unique)
+}
+
+# A team's members minus the excluded people. The read is judged on what Asana RETURNED, before filtering:
+# 0 returned = the read went wrong -> throw; 0 left after excluding = everyone excluded on purpose -> fine.
+# Run 01.12.2026 18:14 judged the filtered list: Motion Design (21 members, all excluded that day) came out
+# as 0 and the run threw "Motion Design team returned 0 members" after 32 minutes, writing nothing.
+#   blocks: the team read returned nobody;  passes: 21 real Motion Design members, all excluded -> empty.
+function Select-ArtTeamNamesNotExcluded([string[]]$RawNames, [string[]]$Excluded, [string]$Team) {
+    if (-not $RawNames -or @($RawNames).Count -eq 0) { throw "$Team returned 0 members - refusing to build the report" }
+    @($RawNames | Where-Object { $Excluded -notcontains $_ })
 }
 
 function Get-AsanaTeamMemberNames([string]$TeamGid, [hashtable]$RequestHeaders) {
