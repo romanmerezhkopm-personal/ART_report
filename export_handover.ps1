@@ -29,7 +29,7 @@ param(
 # What the skill needs on another machine. Not shipped: the 3month / art_tasks_week scripts (other skills),
 # reports and data of this repo, this export and its test, fixtures.
 $HANDOVER_REPO_FILES = @(
-    '.claude\skills\weekly_ART_report\SKILL.md', 'README.md', 'CONTEXT.md', '.gitignore',
+    '.claude\skills\weekly_ART_report\SKILL.md', 'README.md', 'CONTEXT.md', '.gitignore', '_config.yml',
     'run_art_report.ps1', 'art_exclusions.ps1', 'check_art_run.ps1', 'test_art_exclusions.ps1', 'test_asana_http.ps1')
 $HANDOVER_ENGINE_FILES = @('asana_http.ps1')   # from ..\guardrails, shipped as guardrails\ next to the repo copy
 # Decision 04.12.2026: every decision belongs to whoever runs the skill, nobody is sent to the author with
