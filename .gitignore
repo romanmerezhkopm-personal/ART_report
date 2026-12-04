@@ -4,6 +4,10 @@ asana_pat.txt
 # Intermediate JSON data files (contain employee names, hours, task details)
 *.json
 
+# Test fixtures: local only. fixtures/handover/SKILL_2026-12-01.md is the skill as it was on 01.12.2026, with notes
+# about named people's time records - the repo is public (decision 04.12.2026). test_handover.ps1 needs it locally.
+fixtures/
+
 # Old one-off scripts (superseded by run_art_report.ps1)
 collect_june_data.ps1
 generate_june_report.ps1

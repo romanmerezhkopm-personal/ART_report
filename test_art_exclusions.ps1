@@ -14,7 +14,7 @@ function Throws([scriptblock]$b) { try { & $b; $false } catch { $true } }
 $r = Resolve-ArtExcludedAssignees @('Roman Merezhko') @('Ivan Symkanych', 'Yurii Polukhin') @('Anton Tuz', 'Illia Natalukha')
 # --- must EXCLUDE -----------------------------------------------------------
 Check "GameDev member is excluded" (($r.Excluded -contains 'Ivan Symkanych') -and ($r.Excluded -contains 'Yurii Polukhin'))
-Check "Roman stays excluded" ($r.Excluded -contains 'Roman Merezhko')
+Check "Roman Merezhko stays excluded" ($r.Excluded -contains 'Roman Merezhko')
 # --- must KEEP --------------------------------------------------------------
 Check "(mechanics) an artist outside the given teams stays in (Natalukha here; in the real list he is excluded since 01.12)" ($r.Excluded -notcontains 'Illia Natalukha')
 Check "Unassigned stays in (its hours belong to project totals)" ($r.Excluded -notcontains 'Unassigned')
@@ -46,7 +46,7 @@ Check "status-based record (by_logger {} , 0 h) counts for nobody, no assignee f
 # Polina Dimitrova (Motion Design, outside Art Team) logged 152 h on her own tasks + 16 h on Oksana's.
 $art = @('Katerina Grimailo', 'Oleksandr Smyslovskyi')
 $exNoDrahanov = @('Roman Merezhko', 'Maryna Riabokon')
-# Records as in time_data_2026-10.json (task 1219252452211800 for Drahanov); the Roman one is constructed:
+# Records as in time_data_2026-10.json (task 1219252452211800 for Drahanov); the Roman Merezhko one is constructed:
 # an excluded person on someone else's task.
 $oct = @(
     @{ assignee = 'Oleksandr Smyslovskyi'; by_logger = @{ 'Denys Drahanov' = 180 } },
@@ -62,7 +62,7 @@ Check "outsider with hours only on others' tasks is flagged (Drahanov 3 h)" (($f
 # must PASS
 Check "outsider who also logs on own tasks is not flagged (Polina)" (@($found | Where-Object { $_.Name -eq 'Polina Dimitrova' }).Count -eq 0)
 Check "Art Team member logging on someone else's task is not flagged (Katerina)" (@($found | Where-Object { $_.Name -eq 'Katerina Grimailo' }).Count -eq 0)
-Check "excluded people and external tasks are not flagged (Roman, Alisa ext)" (@($found | Where-Object { 'Roman Merezhko', 'Alisa Nadvorna' -contains $_.Name }).Count -eq 0)
+Check "excluded people and external tasks are not flagged (Roman Merezhko, Alisa ext)" (@($found | Where-Object { 'Roman Merezhko', 'Alisa Nadvorna' -contains $_.Name }).Count -eq 0)
 Check "an outsider's EXTERNAL entries alone do not flag them" (@(Find-ArtOutsideLoggers @(@{ assignee = 'Oksana Tsvyntarna'; external = $true; by_logger = @{ 'Denys Drahanov' = 180 } }) $art $exNoDrahanov).Count -eq 0)
 Check "once excluded, Drahanov is no longer flagged" (@(Find-ArtOutsideLoggers $oct $art $ART_BASE_EXCLUDED).Count -eq 0)
 # The run script must wrap the call in @(): PS 5.1 unrolls a 1-element result to a bare PSCustomObject
@@ -75,7 +75,7 @@ Check "run_art_report.ps1: every Find-ArtOutsideLoggers result is wrapped in @()
 
 # --- Remove-UntrackedRows: only rows with time logged in the period are shown -------------------------
 # Real October 2026 rows (time_data_2026-10.json): OverSpace = Anton Tuz's Motion task 4 h + 4 ART Ready
-# rows 0 h (Kateryna Svyrydova's Screenshots Task, 2D ART pop-ups) - Roman's screenshot 04.11.2026;
+# rows 0 h (Kateryna Svyrydova's Screenshots Task, 2D ART pop-ups) - screenshot 04.11.2026;
 # Obby All Games = only ART Ready rows, 0 h; Anna Hrabko's external task attributed to "No project".
 function New-Rows { @{
     'os1'   = @{ attributed_project = 'OverSpace'; hours = 4.0; is_status_based = $false; assignee = 'Anton Tuz'; external = $false }
@@ -119,12 +119,12 @@ Check "(mechanics) loggers on their own tasks are searched unless excluded (Bato
 Check "Art Team member is searched even with no portfolio hours (Katerina)" ($sp['g-katerina'] -eq 'Katerina Grimailo')
 # must NOT search
 Check "logger with hours only on someone else's task is not searched (Drahanov pattern)" (-not $sp.ContainsKey('g-drahanov'))
-Check "excluded people are not searched, Art Team or not (Roman, developer Ivan Symkanych)" (-not $sp.ContainsKey('g-roman') -and -not $sp.ContainsKey('g-ivan'))
+Check "excluded people are not searched, Art Team or not (Roman Merezhko, developer Ivan Symkanych)" (-not $sp.ContainsKey('g-roman') -and -not $sp.ContainsKey('g-ivan'))
 Check "logger without a known user gid is skipped, no crash (Anton Tuz here, '(unknown)')" (@($sp.Values | Where-Object { 'Anton Tuz', '(unknown)' -contains $_ }).Count -eq 0 -and $sp.Count -eq 3)
 
 # --- Motion Design team = artists (05.11.2026 - 01.12.2026) ----------------------------------------------
 # Since 01.12.2026 the whole team is excluded (block "Motion Design: excluded" below); these checks keep the
-# artist mechanics ($ArtistTeamNames) honest only for the case Roman ever brings the team back.
+# artist mechanics ($ArtistTeamNames) honest only for the case the team is ever brought back.
 # Real October 2026: Dmytro Miroshnichenko (Motion Design team, not Art Team) logged 24 h only on Polina
 # Dimitrova's task (1218925407566200). Zoriana Omelchuk is in the Motion Design team but logs no art time.
 $md   = @('Dmytro Miroshnichenko', 'Zoriana Omelchuk', 'Stas Batov')
@@ -142,7 +142,7 @@ Check "outside both teams, only others' tasks -> still not searched and still fl
 # --- developer teams: every one excluded by team, never by name --------------------------------
 # Real November 2026 (time_data_2026-11.json): Serhii Razumenko, front-end developer (team Fullstack
 # Developers, in no artist team), logged 4 h on his own [WP] task in CAS.socialmedia; the logger rule then
-# searched him outside the portfolio and pulled 141 h of platform / website tasks (Roman, 01.12.2026:
+# searched him outside the portfolio and pulled 141 h of platform / website tasks (decision 01.12.2026:
 # "фронт энд девелопер, исключи его из отчета").
 $razWp  = '{"assignee":"Serhii Razumenko","external":false,"by_logger":{"Serhii Razumenko":240}}' | ConvertFrom-Json   # 1220514790926050
 $razExt = '{"assignee":"Serhii Razumenko","external":true,"by_logger":{"Serhii Razumenko":1320}}' | ConvertFrom-Json   # 1218162024289531
@@ -167,12 +167,12 @@ Check "every developer team is an excluded team" (-not (@($DEVELOPER_TEAMS.Keys)
 Check "an artist's hours are untouched by the developer teams (Katerina 8 h)" ((Get-ArtPersonHours @{ assignee = 'Maryna Riabokon'; by_logger = @{ 'Katerina Grimailo' = 480 } } $exDev)['Katerina Grimailo'] -eq 8)
 Check "a developer who is also in Art Team stays in (conflict, not dropped)" ((Resolve-ArtExcludedAssignees $ART_BASE_EXCLUDED @('Serhii Razumenko') @('Serhii Razumenko')).Excluded -notcontains 'Serhii Razumenko')
 
-# --- Motion Design: excluded, team and named people (Roman, 01.12.2026) ------------------------------------
+# --- Motion Design: excluded, team and named people (decision 01.12.2026) ---------------------------------
 # "Исключи всех сотрудников Motion Design из отчета ... и больше не включай их в отчет без моего прямого
-# указания". Real October 2026 portfolio hours of the 14 people he named (time_data_2026-10.json, logger
+# указания". Real October 2026 portfolio hours of the 14 people named in it (time_data_2026-10.json, logger
 # names exactly as Asana writes them - "Vitalii  Timokhin" has TWO spaces; Serhii Horbunov has left the team).
-# These checks are the guard: re-including anyone of them needs Roman's direct word, then edit this block.
-$ROMAN_MD_LIST = @('Denys Chornei','Dmytro Zasulskyi','Stas Batov','Polina Dimitrova','Ilnaz Khadiev','Serhii Horbunov','Vitalii Trenbach',
+# These checks are the guard: re-including anyone of them needs the direct word of whoever runs the skill, then edit this block.
+$NAMED_MD_LIST = @('Denys Chornei','Dmytro Zasulskyi','Stas Batov','Polina Dimitrova','Ilnaz Khadiev','Serhii Horbunov','Vitalii Trenbach',
                    'Dmytro Miroshnichenko','Anton Tuz','Vitalii Timokhin','Arthur Dziamko','Anton Matsenko','Illia Natalukha','Oksana Tsvyntarna')
 $octMd = [ordered]@{ 'Anton Matsenko' = 176; 'Anton Tuz' = 176; 'Arthur Dziamko' = 176; 'Denys Chornei' = 176; 'Dmytro Miroshnichenko' = 24
                      'Dmytro Zasulskyi' = 160; 'Illia Natalukha' = 172; 'Ilnaz Khadiev' = 176; 'Oksana Tsvyntarna' = 160; 'Polina Dimitrova' = 168
@@ -196,8 +196,8 @@ $keptLeft = @($octMd.Keys | Where-Object { (Get-ArtPersonHours @{ assignee = $_;
 Check "... even if they leave the team in Asana (excluded by name too)$(if ($keptLeft) { ' - counted: ' + ($keptLeft -join ', ') })" ($keptLeft.Count -eq 0)
 $norm = { param($s) ($s -replace '\s+', ' ').Trim() }
 $baseN = @($ART_BASE_EXCLUDED | ForEach-Object { & $norm $_ })
-$missing = @($ROMAN_MD_LIST | Where-Object { $baseN -notcontains (& $norm $_) })
-Check "all 14 of Roman's list are in `$ART_BASE_EXCLUDED - re-include only on his direct word$(if ($missing) { ' - missing: ' + ($missing -join ', ') })" ($missing.Count -eq 0)
+$missing = @($NAMED_MD_LIST | Where-Object { $baseN -notcontains (& $norm $_) })
+Check "all 14 named on 01.12.2026 are in `$ART_BASE_EXCLUDED - re-include only on the runner's direct word$(if ($missing) { ' - missing: ' + ($missing -join ', ') })" ($missing.Count -eq 0)
 Check "a new Motion Design member (not named) is excluded by the team (Zoriana Omelchuk)" ($exMd -contains 'Zoriana Omelchuk')
 Check "Motion Design people are not searched outside the portfolio (Miroshnichenko, his 88 h of leave)" (-not (Get-ArtExternalSearchPeople @{ 'w' = @{ assignee = 'Polina Dimitrova'; by_logger = @{ 'Dmytro Miroshnichenko' = 1440 } } } @{ 'Dmytro Miroshnichenko' = 'g-dm' } @{} $exMd $mdRoster).ContainsKey('g-dm'))
 # must PASS
@@ -212,7 +212,7 @@ $mdRead = @(Select-String -Path "$PSScriptRoot\run_art_report.ps1" -Pattern 'MOT
 Check "run_art_report.ps1 judges the Motion Design read before filtering (Select-ArtTeamNamesNotExcluded)" ($mdRead.Count -eq 1 -and $mdRead[0].Line -notmatch 'EXCLUDED_ASSIGNEES' -and @(Select-String -Path "$PSScriptRoot\run_art_report.ps1" -Pattern 'Select-ArtTeamNamesNotExcluded \$motionRaw \$EXCLUDED_ASSIGNEES').Count -eq 1)
 Check "an unnamed Motion Design member also in Art Team stays in as a conflict"((Resolve-ArtExcludedAssignees $ART_BASE_EXCLUDED @('Zoriana Omelchuk') @('Zoriana Omelchuk')).Excluded -notcontains 'Zoriana Omelchuk')
 
-# --- Get-ArtDirectionCards: the top plates show only directions with hours (Roman, 01.12.2026) ----------
+# --- Get-ArtDirectionCards: the top plates show only directions with hours (decision 01.12.2026) -------
 # November 2026, run 01.12 15:32: hours per direction exactly as the run aggregates them ($byDirection -
 # only directions that have hours). TechART, HR Request, Motion Design had none, yet the grid walked the
 # fixed $deptOrder and drew "0% / 0 h" plates for them: 18 plates under a header saying 15 directions.
@@ -235,7 +235,7 @@ Check "a direction with hours missing from the order is still shown, last, and m
 $grid = @(Select-String -Path "$PSScriptRoot\run_art_report.ps1" -Pattern 'foreach \(\$dir in \$deptOrder\)|\$dirCards\s*=\s*@\(Get-ArtDirectionCards \$byDirection \$deptOrder\)|\$totalD\s*=\s*\$dirCards\.Count')
 Check "run_art_report.ps1 draws plates and the header count from Get-ArtDirectionCards, not from `$deptOrder" ($grid.Count -eq 2 -and -not ($grid | Where-Object { $_.Line -match 'foreach \(\$dir in \$deptOrder\)' }))
 
-# --- Select-ArtProjectsWithHours: "CAS vs игровые проекты" rows only for projects with hours (Roman, 01.12.2026)
+# --- Select-ArtProjectsWithHours: "CAS vs игровые проекты" rows only for projects with hours (decision 01.12.2026)
 # November 2026, run 01.12 16:56: every portfolio project as the section counted it (tasks with tracking,
 # minutes). The tables walked all 18 portfolio projects and printed "0 / 0% / 0" for three of them.
 $casLab = [ordered]@{ 'c-rest' = 'CAS.the_rest'; 'c-ads' = 'CAS.ads'; 'c-smm' = 'CAS.socialmedia'; 'c-prod' = 'CAS.product' }
@@ -265,8 +265,8 @@ if (-not $OfflineOnly) {
     Check "live: excluded teams read ($($EXCLUDED_TEAMS.Keys -join ', ')), $($dev.Count) members, $($r.Members.Count) excluded" ($r.Members.Count -gt 0)
     Check "live: Serhii Razumenko is excluded" ($r.Excluded -contains 'Serhii Razumenko')
     $liveN = @($r.Excluded | ForEach-Object { & $norm $_ })
-    $liveMissing = @($ROMAN_MD_LIST | Where-Object { $liveN -notcontains (& $norm $_) })
-    Check "live: all 14 Motion Design people of Roman's list are excluded$(if ($liveMissing) { ' - missing: ' + ($liveMissing -join ', ') })" ($liveMissing.Count -eq 0)
+    $liveMissing = @($NAMED_MD_LIST | Where-Object { $liveN -notcontains (& $norm $_) })
+    Check "live: all 14 Motion Design people named on 01.12.2026 are excluded$(if ($liveMissing) { ' - missing: ' + ($liveMissing -join ', ') })" ($liveMissing.Count -eq 0)
     if ($r.Conflicts.Count) { Write-Host "      in both teams (kept in report): $($r.Conflicts -join ', ')" }
 }
 if ($fail) { Write-Host "`n$fail check(s) FAILED"; exit 1 } else { Write-Host "`nAll checks passed"; exit 0 }

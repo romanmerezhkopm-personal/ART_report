@@ -1,0 +1,7 @@
+# GitHub Pages (Jekyll) serves the reports only. Without this list Pages makes README.md the main page of the
+# site (README.md is install steps for a person who runs the skill, not a report) and renders CONTEXT.md as a
+# page. The files stay visible in the repository itself. Folders starting with "." (.claude) Jekyll skips anyway.
+exclude:
+  - README.md
+  - CONTEXT.md
+  - fixtures

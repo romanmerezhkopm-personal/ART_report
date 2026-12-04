@@ -4,16 +4,16 @@
 #   powershell -File check_art_run.ps1 -Month 2026-11 [-PreviousJson <copy>\time_data_2026-11.json]
 #
 # 1) HTML rules (exit 1 on any violation) - the rules live in art_exclusions.ps1, this re-reads the result:
-#    - plates count = header "Направлений ART" (Get-ArtDirectionCards, Roman 01.12.2026);
-#    - no plate with 0 h (Roman 01.12.2026: "не публикуй плашку, если в проекте 0 часов");
-#    - no "0 / 0% / 0" row in "CAS vs игровые проекты" (Select-ArtProjectsWithHours, Roman 01.12.2026).
+#    - plates count = header "Направлений ART" (Get-ArtDirectionCards, decision 01.12.2026);
+#    - no plate with 0 h (decision 01.12.2026: "не публикуй плашку, если в проекте 0 часов");
+#    - no "0 / 0% / 0" row in "CAS vs игровые проекты" (Select-ArtProjectsWithHours, decision 01.12.2026).
 #    blocks: run 01.12.2026 15:32 - 18 plates (TechART, HR Request, Motion Design at 0 h) under a header of 15;
 #            run 01.12.2026 16:56 - plates fine, 3 zero rows in CAS vs game (Product page header, TechART, HR Request).
 #    passes: run 01.12.2026 17:24 - 15 plates = 15 in the header, no zero plate, no zero row.
-#    - none of the 14 Motion Design people Roman excluded appears anywhere in the report (Roman 01.12.2026:
+#    - none of the 14 Motion Design people excluded by name appears anywhere in the report (decision 01.12.2026:
 #      "Исключи всех сотрудников Motion Design ... и больше не включай их в отчет без моего прямого
-#      указания"). Own copy of his list on purpose - it must not follow an edit of art_exclusions.ps1.
-#      Re-including someone needs his direct word: then remove the name here, in the test and in the rule.
+#      указания"). Own copy of that list on purpose - it must not follow an edit of art_exclusions.ps1.
+#      Re-including someone needs the direct word of whoever runs the skill: then remove the name here, in the test and in the rule.
 #      blocks: run 01.12.2026 17:59 - all 14 in "Сравнение" (October) and the employee sparklines;
 #      passes: run 01.12.2026 18:48 - none of them anywhere. Whitespace-tolerant ("Vitalii  Timokhin").
 # 2) -PreviousJson: hours per logger (portfolio / external) and per task, old -> new, from by_logger. Raw
@@ -51,7 +51,7 @@ if ($at -ge 0) {
 $NEVER_IN_REPORT = @('Denys Chornei', 'Dmytro Zasulskyi', 'Stas Batov', 'Polina Dimitrova', 'Ilnaz Khadiev', 'Serhii Horbunov', 'Vitalii Trenbach',
                      'Dmytro Miroshnichenko', 'Anton Tuz', 'Vitalii Timokhin', 'Arthur Dziamko', 'Anton Matsenko', 'Illia Natalukha', 'Oksana Tsvyntarna')
 $present = @($NEVER_IN_REPORT | Where-Object { $h -match ((($_ -split '\s+') | ForEach-Object { [regex]::Escape($_) }) -join '\s+') })
-Check "no Motion Design person Roman excluded (14) appears in the report$(if ($present) { ': ' + ($present -join ', ') })" ($present.Count -eq 0)
+Check "no Motion Design person excluded by name (14) appears in the report$(if ($present) { ': ' + ($present -join ', ') })" ($present.Count -eq 0)
 
 # --- 2. what changed in the data since the previous run --------------------------------------------------
 if ($PreviousJson) {

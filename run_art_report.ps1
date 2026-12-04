@@ -1,32 +1,53 @@
+[CmdletBinding(DefaultParameterSetName = 'Run')]
 param(
-    [Parameter(Mandatory=$true)]  [string]$Start,
-    [Parameter(Mandatory=$true)]  [string]$End,
-    [string]$Label = ""
+    [Parameter(Mandatory = $true, ParameterSetName = 'Run')] [string]$Start,
+    [Parameter(Mandatory = $true, ParameterSetName = 'Run')] [string]$End,
+    [Parameter(ParameterSetName = 'Run')] [string]$Label = "",
+    # First run on a new machine: the same start as a real run (folders, token, ART portfolio tree, the four
+    # teams), then it stops before Step 1 and writes nothing. ~10 s.
+    [Parameter(Mandatory = $true, ParameterSetName = 'Check')] [switch]$CheckSetup
 )
 
 $ErrorActionPreference = "Stop"
-$BASE = "D:\project\weekly_ART_report"
+# Everything is found from where this script lies, so the repo runs from any folder on any machine
+# (04.12.2026, handover to a colleague: $BASE was a hardcoded path that existed on one computer only).
+# The shared retry engine is in the folder "guardrails" NEXT TO the repo folder; the token is in the repo
+# folder, one per person, never in git (.gitignore).
+$BASE       = $PSScriptRoot
+$GUARDRAILS = Join-Path (Split-Path $BASE -Parent) 'guardrails'
+$engine     = Join-Path $GUARDRAILS 'asana_http.ps1'
+$patFile    = Join-Path $BASE 'asana_pat.txt'
+if (-not (Test-Path -LiteralPath $engine))  { throw "Shared engine not found: $engine - put the folder 'guardrails' next to the repo folder (README.md)" }
+if (-not (Test-Path -LiteralPath $patFile)) { throw "Asana token not found: $patFile - create it with your own Personal Access Token, one line (README.md)" }
 
-# Derive filenames and labels
-$periodKey = $Start.Substring(0, 7)
-$jsonFile  = "$BASE\time_data_$periodKey.json"
-$htmlFile  = "$BASE\ART_report_$periodKey.html"
+if ($CheckSetup) {
+    Write-Host "=== ART Report: setup check (writes nothing) ==="
+    Write-Host "Repo:       $BASE"
+    Write-Host "Guardrails: $GUARDRAILS"
+} else {
+    # Derive filenames and labels
+    $periodKey = $Start.Substring(0, 7)
+    $jsonFile  = "$BASE\time_data_$periodKey.json"
+    $htmlFile  = "$BASE\ART_report_$periodKey.html"
 
-if (-not $Label) {
-    $monthNames = @('January','February','March','April','May','June',
-                    'July','August','September','October','November','December')
-    $d = [datetime]::ParseExact($Start, 'yyyy-MM-dd', $null)
-    $Label = "$($monthNames[$d.Month - 1]) $($d.Year)"
+    if (-not $Label) {
+        $monthNames = @('January','February','March','April','May','June',
+                        'July','August','September','October','November','December')
+        $d = [datetime]::ParseExact($Start, 'yyyy-MM-dd', $null)
+        $Label = "$($monthNames[$d.Month - 1]) $($d.Year)"
+    }
+    $StartDisp = ([datetime]::ParseExact($Start,'yyyy-MM-dd',$null)).ToString('dd.MM.yyyy')
+    $EndDisp   = ([datetime]::ParseExact($End,  'yyyy-MM-dd',$null)).ToString('dd.MM.yyyy')
+
+    Write-Host "=== ART Report: $Label ($StartDisp - $EndDisp) ==="
+    Write-Host "JSON: $jsonFile"
+    Write-Host "HTML: $htmlFile"
 }
-$StartDisp = ([datetime]::ParseExact($Start,'yyyy-MM-dd',$null)).ToString('dd.MM.yyyy')
-$EndDisp   = ([datetime]::ParseExact($End,  'yyyy-MM-dd',$null)).ToString('dd.MM.yyyy')
-
-Write-Host "=== ART Report: $Label ($StartDisp - $EndDisp) ==="
-Write-Host "JSON: $jsonFile"
-Write-Host "HTML: $htmlFile"
 
 # PAT and API setup
-$PAT     = (Get-Content "$BASE\asana_pat.txt" -Raw).Trim()
+$PAT     = (Get-Content -LiteralPath $patFile -Raw)
+if (-not $PAT -or -not $PAT.Trim()) { throw "Asana token file is empty: $patFile" }
+$PAT     = $PAT.Trim()
 $headers = @{ Authorization = "Bearer $PAT" }
 $apiBase = "https://app.asana.com/api/1.0"
 
@@ -34,11 +55,12 @@ $apiBase = "https://app.asana.com/api/1.0"
 # run ABORTS before writing JSON/HTML, so the previous report stays (04.11.2026: DNS errors swallowed by
 # empty catch blocks gave a "successful" run with 4360 h instead of ~6300 h). 404 = task deleted during
 # the run - counted in $script:goneTasks, not an error.
-. "D:\project\guardrails\asana_http.ps1"
+. (Join-Path $GUARDRAILS 'asana_http.ps1')
 function Invoke-AsanaGet([string]$url, [switch]$AllowNotFound) {
     Invoke-AsanaGetWithRetry -Url $url -RequestHeaders $headers -AllowNotFound:$AllowNotFound
 }
 $script:goneTasks = 0
+if ($CheckSetup) { Write-Host "Asana user: $((Invoke-AsanaGet "$apiBase/users/me?opt_fields=name").data.name)" }   # whose token this is
 
 $ART_DIRECTION = @{
     "1213598068805254"="2D Art / UI"; "1213598068805258"="3D Art"
@@ -47,7 +69,7 @@ $ART_DIRECTION = @{
     "1213911620513682"="ASO CPP";     "1213911895502718"="ASO In App Events"
     "1213993120177405"="Banner ADS";  "1213879913329451"="CAS.product"
     # newer CAS.* projects added to the portfolio after the original 10 - each gets its own
-    # dept-grid plate (Roman's request 03.09.2026: was folded into one "CAS Requests" plate,
+    # dept-grid plate (request 03.09.2026: was folded into one "CAS Requests" plate,
     # no longer - the 4 CAS.* projects are distinct teams/workstreams, not one department)
     "1216704431904924"="CAS.the_rest"; "1216704431904918"="CAS.ads"; "1216704431904914"="CAS.socialmedia"
     # portfolio grew from 13 to 15 projects between the 02.08 and 03.09.2026 runs - found live
@@ -57,22 +79,22 @@ $ART_DIRECTION = @{
     # other single-project department here.
     "1217850380511462"="TechART"; "1213911862802481"="Feature Graphics"
     # portfolio grew from 15 to 17 projects between the 03.09 and 30.09.2026 runs - found live
-    # via the API (Roman's call 30.09.2026: own dept-grid plate each, same as every other
+    # via the API (decision 30.09.2026: own dept-grid plate each, same as every other
     # single-project department here, not folded/excluded).
     "1219014698904107"="Not Enough Loaded"; "1218619312758854"="HR Request"
     # found 08.10.2026 after the portfolio was restructured into nested portfolios (see
     # Get-PortfolioProjects): Motion Design: Backlog now lives under CAS.Marketing_ART. Own
     # dept-grid plate, same convention as every other single-project department.
-    # Out of the portfolio by the November 2026 run - on purpose (Roman 01.12.2026: management decided
+    # Out of the portfolio by the November 2026 run - on purpose (01.12.2026: management decided
     # not to join it for now). Kept here so the project maps again if it comes back; 0 h is expected.
     "1213598068805302"="Motion Design"
     # new in the portfolio root 23.11.2026 (owner Alisa Nadvorna). Not a plate of its own: shown inside
-    # ASO CPP (Roman 01.12.2026). Found by the missing-direction check below on the November run.
+    # ASO CPP (decision 01.12.2026). Found by the missing-direction check below on the November run.
     "1220794347218459"="ASO CPP"
 }
 
 # ART portfolio membership is fetched live (not hardcoded) so newly added/removed projects are
-# picked up automatically - Roman's request 04.08.2026 after the portfolio grew from 10 to 13 projects.
+# picked up automatically - request 04.08.2026 after the portfolio grew from 10 to 13 projects.
 $ART_PORTFOLIO_GID = "1213829329062998"
 $portfolioItems = [ordered]@{}
 
@@ -156,6 +178,14 @@ $EXCLUDED_ASSIGNEES = $exclusion.Excluded
 Write-Host "  Excluded: $($ART_BASE_EXCLUDED.Count) by name ($($ART_BASE_EXCLUDED -join ', ')) + $($exclusion.Members.Count) members of $($EXCLUDED_TEAMS.Keys -join ' / ')"
 if ($exclusion.Conflicts.Count) { Write-Host "  WARNING: in both an excluded team and Art Team, kept in the report: $($exclusion.Conflicts -join ', ')" }
 
+if ($CheckSetup) {
+    # Everything above is the real start of a run: token, ART portfolio tree, the four teams. Step 1 is not.
+    $history = @(Get-ChildItem -LiteralPath $BASE -Filter 'time_data_*.json' | ForEach-Object { $_.BaseName -replace '^time_data_', '' } | Sort-Object)
+    Write-Host "  History for the comparison and monthly trend sections: $($history.Count) month(s)$(if ($history) { ' (' + ($history -join ', ') + ')' } else { ' - the first report will have neither, they appear from the second month' })"
+    Write-Host "`nSetup OK: token, ART portfolio and teams are readable. Nothing was written."
+    exit 0
+}
+
 # ============================================================
 # STEP 1 - Collect tasks (+ all subtasks, any depth) from every ART-portfolio project
 # ============================================================
@@ -166,7 +196,7 @@ $allTasks = @{}
 # collected below is expanded recursively. Subtasks inherit the top-level ancestor's project
 # membership - this makes every downstream step (hours, dept-grid, attribution, CAS-vs-game,
 # employees) treat subtasks exactly like any other task, under the same conditions everywhere.
-# Roman's request 04.08.2026: no more per-section inconsistency in what counts as "a task".
+# Request 04.08.2026: no more per-section inconsistency in what counts as "a task".
 function Add-SubtasksRecursive([string]$parentGid, [array]$inheritedMems) {
         $resp = Invoke-AsanaGet "$apiBase/tasks/$parentGid/subtasks?opt_fields=gid,name,assignee.name,permalink_url,custom_fields.gid,custom_fields.enum_value.gid&limit=100" -AllowNotFound
         if ($null -eq $resp) { $script:goneTasks++; return }
@@ -854,7 +884,7 @@ foreach ($card in $dirCards) {
 [void]$L.Add('</div>')
 
 # Projects (merged: was 3 separate sections - distribution chart + summary table + project-details -
-# combined 14.08.2026 at Roman's request into one expandable list. Each row carries the old
+# combined 14.08.2026 on request into one expandable list. Each row carries the old
 # summary-table's columns (rank, direction pills, task count, hours, %) plus the old dist-chart's
 # colored/labeled progress bar (width = % share, matching the old bar-width formula exactly), and
 # expands to the old project-details task table instead of living in a separate section.
@@ -891,7 +921,7 @@ foreach ($kv in $sortedProj) {
     [void]$L.Add('    <div class="detail-content">')
 
     # Second grouping level: this project's tasks split by ART direction, sorted by each
-    # direction's share of the project's hours (desc) - Roman's request 03.09.2026. Each
+    # direction's share of the project's hours (desc) - request 03.09.2026. Each
     # direction group expands to its own task list (Art-Pill already identifies the direction,
     # so the per-task direction column from the old flat table is dropped as redundant here).
     $dirGroups = [ordered]@{}
@@ -940,7 +970,7 @@ foreach ($kv in $sortedProj) {
 foreach ($kv in $sortedAssignees) {
     if ($kv.Key -eq 'Unassigned') { continue }
     $ah     = $kv.Value.hours
-    if ($ah -le 0) { continue }  # Roman's request 03.09.2026: hide employees with 0 logged hours
+    if ($ah -le 0) { continue }  # request 03.09.2026: hide employees with 0 logged hours
 
     # Split into three groups (found live 03.09.2026, two fixes at once):
     # 1) trackedTasks: portfolio + real hours logged in period - this is the ONLY group counted
@@ -1063,7 +1093,7 @@ if ($prevData2 -and $prevPeriodLbl) {
     # (excludes external + status-based 0h tasks) - matches the site-wide trend/header stat and,
     # since 03.09.2026, the per-employee sparkline embedded in this same row below. Before
     # 03.09.2026 this reused $byAssignee (all assigned tasks incl. 0h status-based) which made a
-    # row's own header numbers disagree with its own expanded chart - found live by Roman
+    # row's own header numbers disagree with its own expanded chart - found live 03.09.2026
     # comparing "Разбивка по сотрудникам" (9 tasks) against this row's sparkline (8 tasks) for
     # the same person/period. "Разбивка по сотрудникам" intentionally keeps the broader
     # definition (it's meant to show full workload incl. not-yet-tracked ART Ready/Test items) -

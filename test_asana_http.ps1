@@ -1,10 +1,10 @@
-# Thin test for the shared engine D:\project\guardrails\asana_http.ps1 (Invoke-AsanaGetWithRetry), with the
+# Thin test for the shared engine ..\guardrails\asana_http.ps1 (Invoke-AsanaGetWithRetry), with the
 # failure seen live on 04.11.2026: DNS "The remote name could not be resolved: 'app.asana.com'" mid-run.
 # Run:  powershell -File test_asana_http.ps1            (offline + live)
 #       powershell -File test_asana_http.ps1 -OfflineOnly
 param([switch]$OfflineOnly)
 $ErrorActionPreference = "Stop"
-. "D:\project\guardrails\asana_http.ps1"
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'guardrails\asana_http.ps1')   # "guardrails" lies next to the repo folder
 
 $fail = 0
 function Check([string]$name, [bool]$ok) { if ($ok) { Write-Host "PASS  $name" } else { Write-Host "FAIL  $name"; $script:fail++ } }
