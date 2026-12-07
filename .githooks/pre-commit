@@ -1,0 +1,10 @@
+#!/bin/sh
+# Public site repo of the ART report: only encrypted pages may go in, and no name of a person.
+# This repo sits in site/ of the private code repo weekly_ART_report; the checks live there and in
+# ../../guardrails (GUARDRAILS_DIR overrides - the test). No engine, no python or no local names = blocked.
+# On: git config core.hooksPath .githooks  (publish_site.py refuses to run without it)
+root="$(git rev-parse --show-toplevel)" || exit 1
+code="$root/.."
+g="${GUARDRAILS_DIR:-$code/../guardrails}"
+python -I "$g/encrypted_page_guard.py" staged "$root" --pages-only || exit 1
+python -I "$code/site_guard.py" --site "$root" staged || exit 1

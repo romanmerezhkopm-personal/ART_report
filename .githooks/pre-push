@@ -1,0 +1,10 @@
+#!/bin/sh
+# Public site repo of the ART report: block a push whose new commits carry a plain page, a file that
+# is not a page (PDF, json, code) or a person's name in any file or commit message - also commits made
+# with --no-verify. $1 = remote name; git gives the refs on stdin, both checks read the same copy.
+root="$(git rev-parse --show-toplevel)" || exit 1
+code="$root/.."
+g="${GUARDRAILS_DIR:-$code/../guardrails}"
+refs="$(cat)"
+printf '%s\n' "$refs" | python -I "$g/encrypted_page_guard.py" pre-push "$root" "$1" --pages-only || exit 1
+printf '%s\n' "$refs" | python -I "$code/site_guard.py" --site "$root" pre-push "$1" || exit 1
